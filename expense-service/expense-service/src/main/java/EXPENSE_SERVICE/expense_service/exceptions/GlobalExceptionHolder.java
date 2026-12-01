@@ -16,6 +16,18 @@ public class GlobalExceptionHolder {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDeniedException(AccessDeniedException exception){
+        ErrorResponse response=new ErrorResponse(403,exception.getMessage(),"ACCESSS_DENIED");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleResourceNotFoundException(ResourceNotFoundException exception){
+        ErrorResponse response=new ErrorResponse(404,exception.getMessage(),"RESOURCE_NOT_FOUND");
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+    }
+
     @ExceptionHandler(MemberNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleMemberNotFound(MemberNotFoundException exception){
         ErrorResponse response=new ErrorResponse(404, exception.getMessage(), "MEMBER_NOT_FOUND");

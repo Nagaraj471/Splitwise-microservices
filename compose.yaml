@@ -25,6 +25,24 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+  balance-service:
+    build:
+      context: ./balance-service
+      dockerfile: Dockerfile
+    image: splitwise-balance-service:1.0
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      DB_URL: jdbc:mysql://mysql:3306/splitwise_balance
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_USERNAME: splitwise_app
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+    ports:
+      - "8085:8085"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
   discovery-server:
     image: splitwise-disocvery-server:1.0
     ports:
