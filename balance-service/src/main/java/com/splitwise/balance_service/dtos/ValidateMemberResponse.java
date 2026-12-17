@@ -1,4 +1,4 @@
-package GROUP_SERVICE.group_service.dto;
+package com.splitwise.balance_service.dtos;
 
 import java.util.List;
 

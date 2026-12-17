@@ -3,15 +3,15 @@ package com.splitwise.balance_service.controllers;
 import com.splitwise.balance_service.clients.ExpenseServiceClient;
 import com.splitwise.balance_service.dtos.BalanceResponse;
 import com.splitwise.balance_service.dtos.ExpenseResponse;
+import com.splitwise.balance_service.dtos.RequestDto;
 import com.splitwise.balance_service.dtos.SettlementResponse;
+import com.splitwise.balance_service.entities.Settlement;
 import com.splitwise.balance_service.services.BalanceService;
-import jakarta.ws.rs.OPTIONS;
+import com.splitwise.balance_service.services.SettlementService;
 import lombok.AllArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -23,6 +23,7 @@ import java.util.List;
 public class BalanceController {
     private final ExpenseServiceClient expenseServiceClient;
     private final BalanceService balanceService;
+    private final SettlementService settlementService;
     @GetMapping("/groups/{groupId}")
     public ResponseEntity<List<ExpenseResponse>> getExpenseGroupId(
             @PathVariable("groupId") Long groupId){
@@ -47,4 +48,50 @@ public class BalanceController {
             @PathVariable("groupId") Long groupId){
         return ResponseEntity.ok(balanceService.settleMoney(groupId));
     }
+
+    @PostMapping("/groups/{groupId}/settlements")
+    public ResponseEntity<Settlement> createSettlement(
+            @RequestBody RequestDto requestDto,
+            @PathVariable Long groupId
+            ){
+       Settlement settlement=settlementService.createSettlement(
+                groupId,
+                requestDto.fromUserId(),
+                requestDto.toUserId(),
+                requestDto.amount()
+
+        );
+       return ResponseEntity.status(HttpStatus.CREATED).body(settlement);
+    }
+
+
+    @PatchMapping("/groups/{groupId}/settlements/{settlementId}/complete")
+    public ResponseEntity<Settlement> completeSettlement(
+            @PathVariable Long settlementId,
+            @PathVariable Long groupId,
+            @RequestHeader("X-User-Id") Long requesterId
+    ){
+        Settlement settlement = settlementService.completeSettlement(
+                settlementId,
+                groupId,
+                requesterId
+        );
+
+        return ResponseEntity.ok(settlement);
+    }
+    @PatchMapping("/groups/{groupId}/settlements/{settlementId}/reject")
+    public ResponseEntity<Settlement> rejectSettlement(
+            @PathVariable Long settlementId,
+            @PathVariable Long groupId,
+            @RequestHeader("X-User-Id") Long requesterId
+    ){
+        Settlement settlement = settlementService.rejectSettlement(
+                settlementId,
+                groupId,
+                requesterId
+        );
+
+        return ResponseEntity.ok(settlement);
+    }
+
 }

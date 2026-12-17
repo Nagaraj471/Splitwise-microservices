@@ -61,4 +61,23 @@ public class Settlement {
             status=Status.REJECTED;
         }
     }
+
+    protected Settlement(){
+
+    }
+
+    public static Settlement create(
+            Long groupId,
+            Long fromUserId,
+            Long toUserId,
+            BigDecimal amount
+    ){
+        Settlement settlement=new Settlement();
+        settlement.groupId=groupId;
+        settlement.toUserId=toUserId;
+        settlement.fromUserId=fromUserId;
+        settlement.status=Status.PENDING;
+        settlement.amount=amount;
+        return settlement;
+    }
 }

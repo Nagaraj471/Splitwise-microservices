@@ -12,4 +12,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleSettleMoneyException(SettleMoneyException exception){
         return ResponseEntity.ok("Money cannot be settled");
     }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<String> handleResourceNotFoundException(ResourceNotFoundException exception){
+        return ResponseEntity.ok("Resource not found");
+    }
 }
