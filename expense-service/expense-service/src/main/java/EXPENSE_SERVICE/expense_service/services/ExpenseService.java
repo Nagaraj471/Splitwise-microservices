@@ -1,3 +1,4 @@
+
 package EXPENSE_SERVICE.expense_service.services;
 
 import EXPENSE_SERVICE.expense_service.clients.GroupServiceClient;
@@ -20,78 +21,93 @@ import java.util.*;
 @Service
 @AllArgsConstructor
 public class ExpenseService {
+
     private final GroupServiceClient groupServiceClient;
     private final ExpenseSplitCalculator expenseSplitCalculator;
     private final ExpenseRepo expenseRepo;
 
-    public ValidateGroupResponse validate(Long groupId, List<Long> participants){
+    public ValidateGroupResponse validate(Long groupId, List<Long> participants) {
 
-    if (participants.size() != participants.stream().distinct().count()){
-        throw new IllegalArgumentException("Duplicate members are not allowed");
-    }
-        ValidateGroupResponse response=groupServiceClient.validateMembers(groupId,new ValidateGroupRequest(participants));
+        if (participants.size() != participants.stream().distinct().count()) {
+            throw new IllegalArgumentException("Duplicate members are not allowed");
+        }
+
+        ValidateGroupResponse response = groupServiceClient.validateMembers(
+                groupId,
+                new ValidateGroupRequest(participants)
+        );
 
         if (!response.validUserIds().containsAll(participants)) {
             throw new IllegalArgumentException("Invalid group participants");
-
         }
+
         return response;
     }
 
+    @Transactional
+    public ExpenseResponse updateExpense(
+            Long expenseId,
+            Long requesterId,
+            ExpenseRequest expenseRequest
+    ) {
 
-    public ExpenseResponse updateExpense(Long expenseId,
-                                         Long requesterId,
-                                         ExpenseRequest expenseRequest){
-        Expense expense=expenseRepo.findById(expenseId)
-                .orElseThrow(()->new ResourceNotFoundException("The expense is not found"));
-        if (!requesterId.equals(expense.getPaidBy())){
-            throw new AccessDeniedException("This member is not allowed to update the expense");
+        Expense expense = expenseRepo.findById(expenseId)
+                .orElseThrow(() -> new ResourceNotFoundException("The expense is not found"));
+
+        if (!requesterId.equals(expense.getPaidBy())) {
+            throw new AccessDeniedException(
+                    "This member is not allowed to update the expense"
+            );
         }
 
-        List<Long> participants=expenseRequest.participants();
+        List<Long> participants = expenseRequest.participants();
 
         if (participants == null || participants.isEmpty()) {
-            throw new InvalidParticipantCountException(
-                    "Participants cannot be empty");
+            throw new InvalidParticipantCountException("Participants cannot be empty");
         }
 
         if (participants.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException(
-                    "Participant IDs cannot be null");
+            throw new IllegalArgumentException("Participant IDs cannot be null");
         }
 
         if (new HashSet<>(participants).size() != participants.size()) {
-            throw new IllegalArgumentException(
-                    "Duplicate participants are not allowed");
+            throw new IllegalArgumentException("Duplicate participants are not allowed");
         }
 
         if (!participants.contains(requesterId)) {
             throw new InvalidParticipantCountException(
-                    "Payer must be included in participants");
+                    "Payer must be included in participants"
+            );
         }
 
-        ValidateGroupResponse validIds =
-                groupServiceClient.validateMembers(
-                        expense.getGroupId(),
-                        new ValidateGroupRequest(participants));
+        ValidateGroupResponse validIds = groupServiceClient.validateMembers(
+                expense.getGroupId(),
+                new ValidateGroupRequest(participants)
+        );
 
         if (validIds == null || validIds.validUserIds() == null
-                || !new HashSet<>(validIds.validUserIds())
-                .containsAll(participants)) {
+                || !new HashSet<>(validIds.validUserIds()).containsAll(participants)) {
 
             throw new MemberNotFoundException(
-                    "One or more participants are not valid group members");
+                    "One or more participants are not valid group members"
+            );
         }
 
+        // Calculate shares using the requested split type
         List<Long> shares = expenseSplitCalculator.calculate(
                 expenseRequest.totalAmount(),
-                participants.size());
+                participants.size(),
+                expenseRequest.splitType(),
+                expenseRequest.splitValues()
+        );
 
         expense.setDescription(expenseRequest.description());
         expense.setTotalAmount(
-                BigDecimal.valueOf(expenseRequest.totalAmount()));
+                BigDecimal.valueOf(expenseRequest.totalAmount())
+        );
 
         expense.getExpenseSplitList().clear();
+
         for (int i = 0; i < participants.size(); i++) {
 
             ExpenseSplit split = new ExpenseSplit();
@@ -104,13 +120,15 @@ public class ExpenseService {
         }
 
         Expense updatedExpense = expenseRepo.save(expense);
+
         List<ExpenseSplitResponse> splitResponses =
                 updatedExpense.getExpenseSplitList()
                         .stream()
                         .map(split -> new ExpenseSplitResponse(
                                 split.getId(),
                                 split.getUserId(),
-                                split.getShareAmount()))
+                                split.getShareAmount()
+                        ))
                         .toList();
 
         return new ExpenseResponse(
@@ -124,44 +142,53 @@ public class ExpenseService {
         );
     }
 
-        public List<ExpenseResponse> getExpenseByGroupId(Long groupId){
-                List<Expense> expenses=expenseRepo.findByGroupId(groupId);
-                List<ExpenseResponse> responses=expenses.stream()
-                        .map(expense -> {
-                            List<ExpenseSplitResponse> splitResponses=
-                                    expense.getExpenseSplitList()
-                                            .stream()
-                                            .map(split->
-                                                new ExpenseSplitResponse(split.getId(),
-                                                        split.getUserId(),
-                                                        split.getShareAmount())
-                                            ).toList();
+    public List<ExpenseResponse> getExpenseByGroupId(Long groupId) {
 
-                            return new ExpenseResponse(
-                                    expense.getId(),
-                                    expense.getGroupId(),
-                                    expense.getDescription(),
-                                    expense.getTotalAmount(),
-                                    expense.getPaidBy(),expense.getCreatedAt(),
-                                    splitResponses
-                            );
-                        }).toList();
-                return responses;
-        }
+        List<Expense> expenses = expenseRepo.findByGroupId(groupId);
 
+        return expenses.stream()
+                .map(expense -> {
 
-        public ExpenseResponse getExpenseById(Long expenseId){
-        Expense expense=expenseRepo.findById(expenseId)
-                .orElseThrow(()->new ResourceNotFoundException("Resource Not Found Exception"));
-        List<ExpenseSplitResponse> splitResponse=expense.getExpenseSplitList()
-                .stream()
-                .map(split->new ExpenseSplitResponse(
-                        split.getId(),
-                        split.getUserId(),
-                        split.getShareAmount()
-                        )
+                    List<ExpenseSplitResponse> splitResponses =
+                            expense.getExpenseSplitList()
+                                    .stream()
+                                    .map(split -> new ExpenseSplitResponse(
+                                            split.getId(),
+                                            split.getUserId(),
+                                            split.getShareAmount()
+                                    ))
+                                    .toList();
 
-                ).toList();
+                    return new ExpenseResponse(
+                            expense.getId(),
+                            expense.getGroupId(),
+                            expense.getDescription(),
+                            expense.getTotalAmount(),
+                            expense.getPaidBy(),
+                            expense.getCreatedAt(),
+                            splitResponses
+                    );
+                })
+                .toList();
+    }
+
+    public ExpenseResponse getExpenseById(Long expenseId) {
+
+        Expense expense = expenseRepo.findById(expenseId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Resource Not Found Exception"
+                ));
+
+        List<ExpenseSplitResponse> splitResponses =
+                expense.getExpenseSplitList()
+                        .stream()
+                        .map(split -> new ExpenseSplitResponse(
+                                split.getId(),
+                                split.getUserId(),
+                                split.getShareAmount()
+                        ))
+                        .toList();
+
         return new ExpenseResponse(
                 expense.getId(),
                 expense.getGroupId(),
@@ -169,56 +196,74 @@ public class ExpenseService {
                 expense.getTotalAmount(),
                 expense.getPaidBy(),
                 expense.getCreatedAt(),
-               splitResponse
+                splitResponses
         );
-        }
+    }
 
+    @Transactional
+    public void delExpense(Long requesterId, Long expenseId) {
 
+        Expense expense = expenseRepo.findById(expenseId)
+                .orElseThrow(() -> new ResourceNotFoundException("Expense Not Found"));
 
-        @Transactional
-        public void delExpense(Long requesterId,Long expenseId){
-        Expense expense=expenseRepo.findById(expenseId)
-                .orElseThrow(()->new ResourceNotFoundException("Expense Not Found"));
-            System.out.println("Requester ID: " + requesterId);
-            System.out.println("Paid By ID: " + expense.getPaidBy());
-            System.out.println("Are they equal? " + requesterId.equals(expense.getPaidBy()));
-        if (!requesterId.equals(expense.getPaidBy())){
-            throw new AccessDeniedException("you are not allowed delete this expense");
+        if (!requesterId.equals(expense.getPaidBy())) {
+            throw new AccessDeniedException(
+                    "You are not allowed to delete this expense"
+            );
         }
 
         expenseRepo.delete(expense);
-        }
+    }
 
     @Transactional
     public ExpenseResponse createExpense(Long paidBy, @Valid ExpenseRequest request) {
-        List<Long> participants=request.participants();
-        if (participants==null || participants.isEmpty()){
-            throw new IllegalArgumentException("Atleast one participant is required");
-        }
-        if (participants.contains(null)){
-            throw new IllegalArgumentException("Participants can not be null");
+
+        List<Long> participants = request.participants();
+
+        if (participants == null || participants.isEmpty()) {
+            throw new IllegalArgumentException("At least one participant is required");
         }
 
-        Set<Long> uniqueParticipants=new HashSet<>(participants);
-        if (uniqueParticipants.size() != participants.size()){
-            throw new IllegalArgumentException("Duplicate participants are not allowed ");
+        if (participants.contains(null)) {
+            throw new IllegalArgumentException("Participants cannot be null");
         }
 
-        if (paidBy==null){
-            throw new IllegalArgumentException("Payer Id cannot be null");
+        Set<Long> uniqueParticipants = new HashSet<>(participants);
+
+        if (uniqueParticipants.size() != participants.size()) {
+            throw new IllegalArgumentException("Duplicate participants are not allowed");
         }
 
-        Set<Long> membersToValidate=new HashSet<>(participants);
+        if (paidBy == null) {
+            throw new IllegalArgumentException("Payer ID cannot be null");
+        }
+
+        Set<Long> membersToValidate = new HashSet<>(participants);
         membersToValidate.add(paidBy);
 
-        ValidateGroupResponse response=groupServiceClient.validateMembers(request.groupId()
-        ,new ValidateGroupRequest(new ArrayList<>(membersToValidate)));
+        ValidateGroupResponse response = groupServiceClient.validateMembers(
+                request.groupId(),
+                new ValidateGroupRequest(new ArrayList<>(membersToValidate))
+        );
 
-        if (response==null || response.validUserIds()==null || !response.validUserIds().containsAll(membersToValidate)){
-            throw new MemberNotFoundException("Payer Or Participants ar not valid group members");
+        if (response == null || response.validUserIds() == null
+                || !response.validUserIds().containsAll(membersToValidate)) {
+
+            throw new MemberNotFoundException(
+                    "Payer or participants are not valid group members"
+            );
         }
-        List<Long> shares=expenseSplitCalculator.calculate(request.totalAmount(), participants.size());
-        Expense expense=new Expense();
+
+        // Calculate shares using the requested split type
+        List<Long> shares = expenseSplitCalculator.calculate(
+                request.totalAmount(),
+                participants.size(),
+                request.splitType(),
+                request.splitValues()
+        );
+
+        Expense expense = new Expense();
+
         expense.setGroupId(request.groupId());
         expense.setTotalAmount(BigDecimal.valueOf(request.totalAmount()));
         expense.setDescription(request.description());
@@ -226,22 +271,26 @@ public class ExpenseService {
 
         for (int i = 0; i < participants.size(); i++) {
 
-            ExpenseSplit expenseSplit=new ExpenseSplit();
+            ExpenseSplit expenseSplit = new ExpenseSplit();
+
             expenseSplit.setUserId(participants.get(i));
             expenseSplit.setShareAmount(BigDecimal.valueOf(shares.get(i)));
             expenseSplit.setExpense(expense);
+
             expense.getExpenseSplitList().add(expenseSplit);
         }
-        Expense savedExpense= expenseRepo.save(expense);
 
-        List<ExpenseSplitResponse> responses=savedExpense.getExpenseSplitList()
-                .stream()
-                .map(expenseSplit -> new ExpenseSplitResponse(
-                        expenseSplit.getId(),
-                        expenseSplit.getUserId(),
-                        expenseSplit.getShareAmount()
-                )).toList();
+        Expense savedExpense = expenseRepo.save(expense);
 
+        List<ExpenseSplitResponse> splitResponses =
+                savedExpense.getExpenseSplitList()
+                        .stream()
+                        .map(expenseSplit -> new ExpenseSplitResponse(
+                                expenseSplit.getId(),
+                                expenseSplit.getUserId(),
+                                expenseSplit.getShareAmount()
+                        ))
+                        .toList();
 
         return new ExpenseResponse(
                 savedExpense.getId(),
@@ -250,7 +299,7 @@ public class ExpenseService {
                 savedExpense.getTotalAmount(),
                 savedExpense.getPaidBy(),
                 savedExpense.getCreatedAt(),
-                responses
+                splitResponses
         );
     }
 }

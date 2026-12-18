@@ -18,6 +18,9 @@ public class Settlement {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version;
+
     @Column(nullable = false)
     private Long groupId;
 
@@ -51,15 +54,25 @@ public class Settlement {
     }
 
     public void complete(){
-        if (status==Status.PENDING){
-            status=Status.COMPLETED;
+        if (status != Status.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending settlements can be completed"
+            );
         }
+
+            status=Status.COMPLETED;
+
     }
 
     public void reject(){
-        if (status==Status.PENDING){
-            status=Status.REJECTED;
+        if (status != Status.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending settlements can be rejected"
+            );
         }
+
+            status=Status.REJECTED;
+
     }
 
     protected Settlement(){

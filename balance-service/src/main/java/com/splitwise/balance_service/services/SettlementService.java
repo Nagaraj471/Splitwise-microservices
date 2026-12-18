@@ -1,6 +1,7 @@
 package com.splitwise.balance_service.services;
 
 import com.splitwise.balance_service.clients.GroupServiceClient;
+import com.splitwise.balance_service.dtos.SettlementResponse;
 import com.splitwise.balance_service.dtos.ValidateGroupRequest;
 import com.splitwise.balance_service.dtos.ValidateGroupResponse;
 import com.splitwise.balance_service.dtos.ValidateMemberResponse;
@@ -8,7 +9,10 @@ import com.splitwise.balance_service.entities.Settlement;
 import com.splitwise.balance_service.enums.Status;
 import com.splitwise.balance_service.exceptions.ResourceNotFoundException;
 import com.splitwise.balance_service.repos.SettlementRepo;
+import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +56,7 @@ public class SettlementService {
        return settlementRepo.save(settlement);
     }
 
+    @Transactional
     public Settlement completeSettlement(
             Long settlementId,Long groupId,Long requesterId
     ){
@@ -68,6 +73,7 @@ public class SettlementService {
 
     }
 
+    @Transactional
     public Settlement rejectSettlement(
             Long settlementId,Long groupId,Long requesterId
     ){
@@ -82,5 +88,27 @@ public class SettlementService {
         settlement.reject();
         return settlementRepo.save(settlement);
 
+    }
+
+    public Page<SettlementResponse> getSettlementHistory(Long groupId,
+                                                         Pageable pageable) {
+
+
+
+        Page<Settlement> settlements =
+                settlementRepo.findByGroupIdOrderByCreatedAtDesc(groupId,pageable);
+
+
+
+      return settlements.map(settlement -> new SettlementResponse(
+              settlement.getId(),
+              settlement.getGroupId(),
+              settlement.getFromUserId(),
+              settlement.getToUserId(),
+              settlement.getAmount(),
+              settlement.getStatus(),
+              settlement.getCreatedAt(),
+              settlement.getUpdatedAt()
+      ));
     }
 }
