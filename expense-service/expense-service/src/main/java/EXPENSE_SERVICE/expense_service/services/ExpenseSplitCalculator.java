@@ -1,10 +1,12 @@
 package EXPENSE_SERVICE.expense_service.services;
 
 import EXPENSE_SERVICE.expense_service.enums.SplitType;
+import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@Component
 public class ExpenseSplitCalculator {
 
     public List<Long> calculate(

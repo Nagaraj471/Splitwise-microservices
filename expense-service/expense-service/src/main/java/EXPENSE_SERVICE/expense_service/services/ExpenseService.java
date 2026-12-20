@@ -4,11 +4,15 @@ package EXPENSE_SERVICE.expense_service.services;
 import EXPENSE_SERVICE.expense_service.clients.GroupServiceClient;
 import EXPENSE_SERVICE.expense_service.dtos.*;
 import EXPENSE_SERVICE.expense_service.entities.Expense;
+import EXPENSE_SERVICE.expense_service.entities.ExpenseActivity;
 import EXPENSE_SERVICE.expense_service.entities.ExpenseSplit;
+import EXPENSE_SERVICE.expense_service.enums.ExpenseActivityAction;
+import EXPENSE_SERVICE.expense_service.events.ExpenseEventProducer;
 import EXPENSE_SERVICE.expense_service.exceptions.AccessDeniedException;
 import EXPENSE_SERVICE.expense_service.exceptions.InvalidParticipantCountException;
 import EXPENSE_SERVICE.expense_service.exceptions.MemberNotFoundException;
 import EXPENSE_SERVICE.expense_service.exceptions.ResourceNotFoundException;
+import EXPENSE_SERVICE.expense_service.repos.ExpenseActivityRepo;
 import EXPENSE_SERVICE.expense_service.repos.ExpenseRepo;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -16,6 +20,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.*;
 
 @Service
@@ -25,7 +30,8 @@ public class ExpenseService {
     private final GroupServiceClient groupServiceClient;
     private final ExpenseSplitCalculator expenseSplitCalculator;
     private final ExpenseRepo expenseRepo;
-
+    private final ExpenseActivityRepo expenseActivityRepo;
+    private final ExpenseEventProducer expenseEventProducer;
     public ValidateGroupResponse validate(Long groupId, List<Long> participants) {
 
         if (participants.size() != participants.stream().distinct().count()) {
@@ -120,7 +126,12 @@ public class ExpenseService {
         }
 
         Expense updatedExpense = expenseRepo.save(expense);
-
+        ExpenseActivity expenseActivity=new ExpenseActivity();
+        expenseActivity.setExpenseId(updatedExpense.getId());
+        expenseActivity.setUserId(requesterId);
+        expenseActivity.setDetails("Expense is updated ");
+        expenseActivity.setExpenseActivityAction(ExpenseActivityAction.UPDATED);
+        expenseActivityRepo.save(expenseActivity);
         List<ExpenseSplitResponse> splitResponses =
                 updatedExpense.getExpenseSplitList()
                         .stream()
@@ -211,7 +222,12 @@ public class ExpenseService {
                     "You are not allowed to delete this expense"
             );
         }
-
+        ExpenseActivity expenseActivity=new ExpenseActivity();
+        expenseActivity.setExpenseId(expense.getId());
+        expenseActivity.setUserId(requesterId);
+        expenseActivity.setDetails("Expense is deleted ");
+        expenseActivity.setExpenseActivityAction(ExpenseActivityAction.DELETED);
+        expenseActivityRepo.save(expenseActivity);
         expenseRepo.delete(expense);
     }
 
@@ -281,7 +297,12 @@ public class ExpenseService {
         }
 
         Expense savedExpense = expenseRepo.save(expense);
-
+        ExpenseActivity expenseActivity=new ExpenseActivity();
+        expenseActivity.setExpenseId(savedExpense.getId());
+        expenseActivity.setUserId(paidBy);
+        expenseActivity.setDetails("Expense is created ");
+        expenseActivity.setExpenseActivityAction(ExpenseActivityAction.CREATED);
+        expenseActivityRepo.save(expenseActivity);
         List<ExpenseSplitResponse> splitResponses =
                 savedExpense.getExpenseSplitList()
                         .stream()
@@ -291,7 +312,15 @@ public class ExpenseService {
                                 expenseSplit.getShareAmount()
                         ))
                         .toList();
-
+        ExpenseCreatedEvent expenseCreatedEvent=new ExpenseCreatedEvent(
+          UUID.randomUUID(),
+          savedExpense.getId(),
+                savedExpense.getGroupId(),
+                paidBy,
+                savedExpense.getTotalAmount().longValue(),
+                Instant.now()
+        );
+        expenseEventProducer.publishExpenseCreated(expenseCreatedEvent);
         return new ExpenseResponse(
                 savedExpense.getId(),
                 savedExpense.getGroupId(),
