@@ -318,7 +318,11 @@ public class ExpenseService {
                 savedExpense.getGroupId(),
                 paidBy,
                 savedExpense.getTotalAmount().longValue(),
-                Instant.now()
+                Instant.now(),
+               savedExpense.getExpenseSplitList()
+                       .stream()
+                       .map(ExpenseSplit::getUserId)
+                       .toList()
         );
         expenseEventProducer.publishExpenseCreated(expenseCreatedEvent);
         return new ExpenseResponse(

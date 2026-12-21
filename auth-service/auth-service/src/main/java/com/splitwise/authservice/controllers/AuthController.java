@@ -1,12 +1,9 @@
 package com.splitwise.authservice.controllers;
-
-import com.splitwise.authservice.dtos.LoginRequest;
-import com.splitwise.authservice.dtos.LoginResponse;
-import com.splitwise.authservice.dtos.RegisterRequest;
-import com.splitwise.authservice.dtos.RegisterResponse;
+import com.splitwise.authservice.dtos.*;
 import com.splitwise.authservice.services.AuthServices;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,7 +18,7 @@ public class AuthController {
     private final AuthServices authServices;
 
     @PostMapping("/register")
-    public ResponseEntity<RegisterResponse> register(
+    public ResponseEntity<@NonNull RegisterResponse> register(
             @Valid @RequestBody RegisterRequest request
             ){
         RegisterResponse response=authServices.register(request);

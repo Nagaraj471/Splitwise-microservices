@@ -9,6 +9,53 @@
 #    splitwise-group-service:1.0      81ba06645fca        611MB          188MB    U
 
 services:
+  api-gateway:
+    build:
+      context: ./api-gateway/api-gateway
+      dockerfile: Dockerfile
+    image: splitwise-api-gateway:1.0
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka/
+    ports:
+      - "8083:8083"
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+  auth-service:
+    build:
+      context: ./auth-service/auth-service
+      dockerfile: Dockerfile
+    image: splitwise-auth-service:1.0
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      DB_URL: jdbc:mysql://mysql:3306/splitwise_auth
+      DB_USERNAME: splitwise_app
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "8082:8082"
+    volumes:
+      - /home/nagaraj/Projects/Splitwise-microservices/auth-service/auth-service/keys:/app/keys:ro
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+  notification-service:
+    build:
+      context: ./Notification-service
+      dockerfile: Dockerfile
+    image: splitwise-notification-service:1.0
+    env_file:
+      - .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD}
+    ports:
+      - "8086:8086"
+    depends_on:
+      - kafka
+    restart: unless-stopped
   kafka:
     image: apache/kafka:4.1.1
     container_name: splitwise-kafka
@@ -74,23 +121,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-  auth-service:
-    image: splitwise-auth-service:1.0
-    environment:
-      EUREKA_URL: http://discovery-server:8761/eureka/
-      DB_URL: jdbc:mysql://mysql:3306/splitwise_auth
-      DB_USERNAME: splitwise_app
-      DB_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "8082:8082"
-    volumes:
-      - /home/nagaraj/Projects/Splitwise-microservices/auth-service/auth-service/keys:/app/keys:ro
-    depends_on:
-      discovery-server:
-        condition: service_healthy
-      mysql:
-        condition: service_healthy
-
   group-service:
     build:
       context: ./group-service/group-service
@@ -128,15 +158,6 @@ services:
       discovery-server:
         condition: service_healthy
       mysql:
-        condition: service_healthy
-  api-gateway:
-    image: splitwise-api-gateway:1.0
-    environment:
-      EUREKA_URL: http://discovery-server:8761/eureka/
-    ports:
-      - "8083:8083"
-    depends_on:
-      discovery-server:
         condition: service_healthy
 networks:
   default:

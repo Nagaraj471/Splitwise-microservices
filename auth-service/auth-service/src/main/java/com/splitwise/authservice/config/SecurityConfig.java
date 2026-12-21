@@ -21,6 +21,7 @@ public class SecurityConfig {
                 csrf(csrf->csrf.disable())
                 .authorizeHttpRequests(auth->
                         auth.requestMatchers("/auth/register","/auth/login").permitAll()
+                                .requestMatchers("/internal/users/**").permitAll()
                                 .anyRequest().authenticated());
         return httpSecurity.build();
     }

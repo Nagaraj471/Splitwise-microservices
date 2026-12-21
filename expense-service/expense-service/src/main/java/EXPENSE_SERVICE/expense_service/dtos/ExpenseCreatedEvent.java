@@ -1,6 +1,7 @@
 package EXPENSE_SERVICE.expense_service.dtos;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record ExpenseCreatedEvent(
@@ -9,6 +10,7 @@ public record ExpenseCreatedEvent(
         Long groupId,
         Long payerId,
         Long totalAmount,
-        Instant occurredAt
+        Instant occurredAt,
+        List<Long> participantIds
 ) {
 }
