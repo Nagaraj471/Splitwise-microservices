@@ -9,6 +9,24 @@
 #    splitwise-group-service:1.0      81ba06645fca        611MB          188MB    U
 
 services:
+  notification-service:
+    build:
+      context: ./Notification-service
+      dockerfile: Dockerfile
+    image: splitwise-notification-service:1.0
+    env_file:
+      - .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_URL: http://discovery-server:8761/eureka/
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD}
+    ports:
+      - "8086:8086"
+    depends_on:
+      - kafka
+      - discovery-server
+    restart: unless-stopped
   api-gateway:
     build:
       context: ./api-gateway/api-gateway
@@ -40,22 +58,6 @@ services:
         condition: service_healthy
       mysql:
         condition: service_healthy
-  notification-service:
-    build:
-      context: ./Notification-service
-      dockerfile: Dockerfile
-    image: splitwise-notification-service:1.0
-    env_file:
-      - .env
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      MAIL_USERNAME: ${MAIL_USERNAME}
-      MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD}
-    ports:
-      - "8086:8086"
-    depends_on:
-      - kafka
-    restart: unless-stopped
   kafka:
     image: apache/kafka:4.1.1
     container_name: splitwise-kafka
