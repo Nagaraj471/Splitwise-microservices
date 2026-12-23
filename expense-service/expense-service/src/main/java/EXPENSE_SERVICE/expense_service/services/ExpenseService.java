@@ -6,7 +6,9 @@ import EXPENSE_SERVICE.expense_service.dtos.*;
 import EXPENSE_SERVICE.expense_service.entities.Expense;
 import EXPENSE_SERVICE.expense_service.entities.ExpenseActivity;
 import EXPENSE_SERVICE.expense_service.entities.ExpenseSplit;
+import EXPENSE_SERVICE.expense_service.entities.OutboxEvent;
 import EXPENSE_SERVICE.expense_service.enums.ExpenseActivityAction;
+import EXPENSE_SERVICE.expense_service.enums.Status;
 import EXPENSE_SERVICE.expense_service.events.ExpenseEventProducer;
 import EXPENSE_SERVICE.expense_service.exceptions.AccessDeniedException;
 import EXPENSE_SERVICE.expense_service.exceptions.InvalidParticipantCountException;
@@ -14,6 +16,9 @@ import EXPENSE_SERVICE.expense_service.exceptions.MemberNotFoundException;
 import EXPENSE_SERVICE.expense_service.exceptions.ResourceNotFoundException;
 import EXPENSE_SERVICE.expense_service.repos.ExpenseActivityRepo;
 import EXPENSE_SERVICE.expense_service.repos.ExpenseRepo;
+import EXPENSE_SERVICE.expense_service.repos.OutBoxEventRepo;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -27,11 +32,13 @@ import java.util.*;
 @AllArgsConstructor
 public class ExpenseService {
 
+    private final ObjectMapper objectMapper;
     private final GroupServiceClient groupServiceClient;
     private final ExpenseSplitCalculator expenseSplitCalculator;
     private final ExpenseRepo expenseRepo;
     private final ExpenseActivityRepo expenseActivityRepo;
     private final ExpenseEventProducer expenseEventProducer;
+    private final OutBoxEventRepo outBoxEventRepo;
     public ValidateGroupResponse validate(Long groupId, List<Long> participants) {
 
         if (participants.size() != participants.stream().distinct().count()) {
@@ -312,8 +319,10 @@ public class ExpenseService {
                                 expenseSplit.getShareAmount()
                         ))
                         .toList();
+        UUID eventId = UUID.randomUUID();
+
         ExpenseCreatedEvent expenseCreatedEvent=new ExpenseCreatedEvent(
-          UUID.randomUUID(),
+        eventId,
           savedExpense.getId(),
                 savedExpense.getGroupId(),
                 paidBy,
@@ -324,7 +333,20 @@ public class ExpenseService {
                        .map(ExpenseSplit::getUserId)
                        .toList()
         );
-        expenseEventProducer.publishExpenseCreated(expenseCreatedEvent);
+        try{
+            String payload=objectMapper.writeValueAsString(expenseCreatedEvent);
+            OutboxEvent outboxEvent = new OutboxEvent();
+            outboxEvent.setEventId(eventId);
+            outboxEvent.setAggregateType("EXPENSE");
+            outboxEvent.setAggregateId(savedExpense.getId());
+            outboxEvent.setEventType("EXPENSE_CREATED");
+            outboxEvent.setPayload(payload);
+            outboxEvent.setStatus(Status.PENDING);
+
+            outBoxEventRepo.save(outboxEvent);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to serialize expense event", e);
+        }
         return new ExpenseResponse(
                 savedExpense.getId(),
                 savedExpense.getGroupId(),
