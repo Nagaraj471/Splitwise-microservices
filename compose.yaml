@@ -26,6 +26,9 @@ services:
       EUREKA_URL: http://discovery-server:8761/eureka/
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD}
+      DB_URL: jdbc:mysql://mysql:3306/splitwise_notification
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
     ports:
       - "8086:8086"
     depends_on:
